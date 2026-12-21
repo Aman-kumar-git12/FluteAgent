@@ -25,7 +25,7 @@ const compareRequestSchema = z
     allowedDepartments: [...new Set(v.allowedDepartments || DEPARTMENTS)],
   }));
 
-// ---- What a provider (OpenAI or rules) returns, before the Agent cleans it ----
+// ---- What a provider (Gemini, OpenAI or rules) returns, before the Agent cleans it ----
 // Lenient on purpose: odd types are coerced rather than failing the whole run.
 const text = (max) =>
   z
@@ -56,8 +56,8 @@ const rawChangeSchema = z.object({
 
 const rawResultSchema = z.object({ changes: z.array(z.unknown()).max(500) });
 
-// ---- JSON schema sent to OpenAI (Structured Outputs, strict mode) ----
-// Strict mode needs every property listed in `required` and additionalProperties: false.
+// ---- JSON schema sent to the AI (Gemini / OpenAI structured output) ----
+// OpenAI strict mode needs every property listed in `required` and additionalProperties: false.
 function openAiResponseSchema(allowedDepartments) {
   return {
     type: 'object',

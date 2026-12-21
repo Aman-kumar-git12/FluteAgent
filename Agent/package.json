@@ -2,7 +2,7 @@
   "name": "project-change-desk-agent",
   "version": "1.0.0",
   "private": true,
-  "description": "AI comparison service: compares two document versions with OpenAI and returns a structured change summary",
+  "description": "AI comparison service: compares two document versions with Google Gemini and returns a structured change summary",
   "main": "src/server.js",
   "engines": { "node": ">=18" },
   "scripts": {

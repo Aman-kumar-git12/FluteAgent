@@ -2,7 +2,7 @@ const { normalize } = require('../text');
 
 // A deterministic provider with no AI and no cost. It reads "Label: value" items from both
 // versions and reports added, removed and changed labels. Used for local demos without an
-// OpenAI key and as a predictable baseline in tests. It cannot see changes in free-form prose.
+// AI key and as a predictable baseline in tests. It cannot see changes in free-form prose.
 
 // Split before ". Label:" so one-line briefs ("A: x. B: y.") become separate items,
 // while values like "1,200 sqm" or "2.5 km" stay whole.

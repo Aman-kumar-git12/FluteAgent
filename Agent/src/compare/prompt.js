@@ -1,4 +1,4 @@
-// Prompt for the OpenAI provider. The documents are uploaded by users, so they are treated as
+// Prompt for the AI providers (Gemini by default). The documents are uploaded by users, so they are treated as
 // untrusted data: they are fenced in tags and the model is told to ignore instructions inside them.
 
 const SYSTEM_PROMPT = `You compare two versions of a real-estate project brief and list what changed.
