@@ -14,7 +14,8 @@ Rules:
 5. "departments" says who must act, chosen only from the allowed list:
    - MARKETING: brand, look and design, facade, materials, amenities, names, imagery, messaging, brochures.
    - SALES: prices, payment plans, unit mix and sizes, areas, inventory, availability, launch / opening / handover dates.
-   Use both when both are affected.
+   Use both when both are affected. The size or area of an amenity (e.g. "Clubhouse area") affects BOTH:
+   Marketing shows the amenity, Sales quotes the figure. Dates of a sales gallery or launch affect BOTH.
 6. "isInferred" is true when the department impact is your judgement and not stated in the documents.
 7. "suggestedAction" is one short, concrete next step (e.g. "Update the brochure and site renders to show a terracotta facade.").
 8. "confidence" is between 0 and 1: how sure you are the change is real and correctly described.

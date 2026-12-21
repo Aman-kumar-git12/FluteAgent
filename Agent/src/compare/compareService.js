@@ -1,4 +1,5 @@
 const errors = require('../errors');
+const logger = require('../logger');
 const { compareRequestSchema, rawChangeSchema, rawResultSchema } = require('./schema');
 const { normalize, containsEvidence } = require('./text');
 
@@ -84,10 +85,21 @@ function sanitizeChanges(result, input) {
 }
 
 function createCompareService({ provider, maxInputChars }) {
-  async function compare(body) {
+  async function compare(body, { requestId = '' } = {}) {
     const input = parseRequest(body, { maxInputChars });
-    const raw = await provider.compare(input);
+    const raw = await provider.compare(input, { requestId });
     const { changes, dropped } = sanitizeChanges(raw.result, input);
+    logger.info('compare.cleaned', {
+      requestId,
+      returnedByAi: Array.isArray(raw.result?.changes) ? raw.result.changes.length : 'missing',
+      kept: changes.length,
+      droppedMalformed: dropped,
+      inferred: changes.filter((c) => c.isInferred).length,
+      // Field labels + departments only (no values), to spot inconsistent department picks.
+      ...(process.env.DEBUG_AI === 'true' && {
+        fields: changes.map((c) => `${c.field} -> ${c.departments.join('+')}${c.isInferred ? ' (inferred)' : ''}`),
+      }),
+    });
     return {
       model: raw.model || provider.model,
       usage: {

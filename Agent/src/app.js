@@ -24,9 +24,18 @@ function createApp({ provider = createProvider(env), config = env } = {}) {
 
   app.post('/v1/compare', requireAgentKey(config.AGENT_SECRET), async (req, res, next) => {
     const started = Date.now();
+    const requestId = String(req.get('x-request-id') || '').slice(0, 64);
+    logger.info('compare.start', {
+      requestId,
+      provider: provider.name,
+      model: provider.model,
+      oldChars: req.body?.oldVersion?.text?.length || 0,
+      newChars: req.body?.newVersion?.text?.length || 0,
+    });
     try {
-      const out = await service.compare(req.body);
+      const out = await service.compare(req.body, { requestId });
       logger.info('compare.done', {
+        requestId,
         provider: out.meta.provider,
         model: out.model,
         changes: out.changes.length,
@@ -38,6 +47,7 @@ function createApp({ provider = createProvider(env), config = env } = {}) {
       res.json(out);
     } catch (err) {
       logger.error('compare.failed', {
+        requestId,
         provider: provider.name,
         code: err.code,
         status: err.status,

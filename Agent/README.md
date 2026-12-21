@@ -1,13 +1,103 @@
-# Project Change Desk – AI Agent
+<!-- ============================== HEADER ============================== -->
+<p align="center">
+  <img src="https://capsule-render.vercel.app/api?type=waving&color=0:0b7285,50:4285F4,100:5f3dc4&height=200&section=header&text=Change%20Desk%20Agent&fontSize=46&fontColor=ffffff&animation=fadeIn&fontAlignY=36&desc=AI%20comparison%20service%20%C2%B7%20Google%20Gemini%20%C2%B7%20evidence-checked%20output&descAlignY=58&descSize=16" alt="Project Change Desk – AI Agent" />
+</p>
+
+<p align="center">
+  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=20&duration=2800&pause=900&color=4285F4&center=true&vCenter=true&width=720&lines=Two+versions+in+%F0%9F%93%84%F0%9F%93%84;Structured+changes+out+%F0%9F%A7%BE;Every+value+checked+against+the+text+%F0%9F%94%8E;The+only+place+the+AI+key+lives+%F0%9F%94%90" alt="Typing animation" />
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Node.js-%E2%89%A518-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js" />
+  <img src="https://img.shields.io/badge/Express-4-000000?style=for-the-badge&logo=express&logoColor=white" alt="Express" />
+  <img src="https://img.shields.io/badge/Gemini-2.5%20Flash-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white" alt="Gemini 2.5 Flash" />
+  <img src="https://img.shields.io/badge/Validation-zod-3E67B1?style=for-the-badge&logo=zod&logoColor=white" alt="zod" />
+  <img src="https://img.shields.io/badge/Tests-Jest-C21325?style=for-the-badge&logo=jest&logoColor=white" alt="Jest" />
+  <img src="https://img.shields.io/badge/Deploy-Render-46E3B7?style=for-the-badge&logo=render&logoColor=black" alt="Render" />
+</p>
+
+<p align="center">
+  <a href="#-overview">Overview</a> •
+  <a href="#-run-locally">Run</a> •
+  <a href="#-environment-variables">Env vars</a> •
+  <a href="#-api">API</a> •
+  <a href="#-how-the-ai-output-is-kept-honest">AI safety</a> •
+  <a href="#-tests">Tests</a> •
+  <a href="#-deployment">Deploy</a>
+</p>
+
+<img src="https://user-images.githubusercontent.com/73097560/115834477-dbab4500-a447-11eb-908a-139a6edaec5c.gif" width="100%" alt="divider" />
+
+## 📌 Overview
 
 A small Node/Express service that compares two versions of a project brief and returns a structured
-change list using **Google Gemini**. It is the **only** place that holds the Gemini API key. The Backend calls it; the browser never does.
+change list using **Google Gemini**. It is the **only** place that holds the Gemini API key.
+The [Backend](../Backend/README.md) calls it; the [browser](../Frontend/README.md) never does.
 
-```
-Browser ──► Backend ──(x-agent-key)──► Agent ──► Google Gemini
+```mermaid
+flowchart LR
+    FE["🖥️ Browser"] --> BE["⚙️ Backend"]
+    BE -- "POST /v1/compare<br/>x-agent-key" --> AG["🤖 Agent<br/>(this service)"]
+    AG -- "GEMINI_API_KEY" --> G["✨ Google Gemini"]
+    style AG fill:#4285F4,color:#fff,stroke:#1a56c4
 ```
 
-## Run locally
+| | |
+|---|---|
+| 🔐 **Key isolation** | The AI key never leaves this service. The Backend authenticates with a shared secret (compared in constant time). |
+| 🧾 **Structured output** | A JSON schema for the reply; departments are limited to the ones the organisation allows. |
+| 🔎 **Evidence check** | Every value and quote must really appear in the documents, or the change is marked *inferred* and capped at 50 % confidence. |
+| 🛡️ **Prompt-injection safe** | Documents are wrapped in tags and treated as data. Tags inside a document are stripped. |
+| 🔁 **Swappable provider** | `gemini` (default) · `openai` · `rules` (free, offline, deterministic). |
+| 🙈 **Private logs** | Only counts, tokens and timings are logged, never document text. |
+
+### 🔄 What happens on one comparison
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant BE as ⚙️ Backend
+    participant MW as 🔐 auth middleware
+    participant CS as 🧠 compareService
+    participant PR as 🔌 provider (gemini)
+    participant G as ✨ Gemini API
+
+    BE->>MW: POST /v1/compare + x-agent-key
+    alt wrong / missing key
+        MW-->>BE: 401 unauthorized
+    end
+    MW->>CS: validated request (zod)
+    CS->>CS: size check (MAX_INPUT_CHARS) → 413 if too long
+    CS->>PR: compare(old, new, allowedDepartments)
+    PR->>PR: build prompt · wrap each doc in its own data tag
+    PR->>G: chat.completions (JSON schema, reasoning_effort = GEMINI_REASONING_EFFORT)
+    alt answer within AI_CALL_TIMEOUT_MS
+        G-->>PR: JSON changes
+        PR-->>CS: raw changes + usage
+        CS->>CS: drop malformed / no-op / duplicate items
+        CS->>CS: filter departments · verify evidence → isInferred, cap confidence
+        CS-->>BE: 200 { model, usage, changes[], meta }
+    else timeout / 429 / 5xx / bad JSON
+        G--xPR: error
+        PR-->>CS: typed error
+        CS-->>BE: 502 / 503 / 504 { error, code }
+    end
+    Note over BE: Backend validates again with its own parser before saving
+```
+
+### 🔌 Choosing a provider
+
+```mermaid
+flowchart TD
+    E{"AI_PROVIDER"} -->|gemini · default| GM["✨ gemini.js<br/>Google's OpenAI-compatible endpoint<br/>needs GEMINI_API_KEY"]
+    E -->|openai| OA["🟢 openai.js<br/>needs OPENAI_API_KEY"]
+    E -->|rules| RU["📏 rules.js<br/>'Label: value' diff<br/>no key · no cost · offline"]
+    GM & OA --> CC["chatCompletions.js<br/>shared request + error mapping"]
+```
+
+<img src="https://user-images.githubusercontent.com/73097560/115834477-dbab4500-a447-11eb-908a-139a6edaec5c.gif" width="100%" alt="divider" />
+
+## 🚀 Run locally
 
 ```bash
 cd Agent
@@ -16,12 +106,13 @@ cp .env.example .env     # set AGENT_SECRET (same as Backend) and GEMINI_API_KEY
 npm run dev              # http://localhost:5001
 ```
 
-Get a Gemini key at https://aistudio.google.com/apikey. No key? Set `AI_PROVIDER=rules`. It runs a free, deterministic "Label: value" diff that handles the
-sample briefs in `Backend/sample-data`, so the whole app can be demoed offline.
+> [!TIP]
+> Get a Gemini key at https://aistudio.google.com/apikey. No key? Set `AI_PROVIDER=rules`. It runs a free, deterministic "Label: value" diff that handles the
+> sample briefs in `Backend/sample-data`, so the whole app can be demoed offline.
 
 Check it is up: `curl localhost:5001/health` → `{"status":"ok","provider":"gemini","model":"gemini-2.5-flash"}`
 
-## Environment variables
+## 🔐 Environment variables
 
 | Name | Purpose |
 |---|---|
@@ -38,9 +129,11 @@ Check it is up: `curl localhost:5001/health` → `{"status":"ok","provider":"gem
 
 The service refuses to start if any of these are invalid, for example a missing key or a short secret.
 
-## API
+<img src="https://user-images.githubusercontent.com/73097560/115834477-dbab4500-a447-11eb-908a-139a6edaec5c.gif" width="100%" alt="divider" />
 
-### `POST /v1/compare`
+## 📡 API
+
+### 🧾 `POST /v1/compare`
 
 Header `x-agent-key: <AGENT_SECRET>`. Request and response match the contract in `Backend/README.md`.
 
@@ -86,11 +179,13 @@ Errors are always JSON `{ "error", "code" }`. The status tells the Backend how t
 | 503 | `ai_rate_limited` / `ai_misconfigured` | Gemini 429 (quota), or bad key or model | run FAILED, Retry |
 | 504 | `ai_timeout` | no answer within `AI_CALL_TIMEOUT_MS` | run FAILED (timeout), Retry |
 
-### `GET /health`
+### 🩺 `GET /health`
 
 Public liveness check. It returns no secrets and no data.
 
-## How the AI output is kept honest
+<img src="https://user-images.githubusercontent.com/73097560/115834477-dbab4500-a447-11eb-908a-139a6edaec5c.gif" width="100%" alt="divider" />
+
+## 🛡️ How the AI output is kept honest
 
 1. **Structured output.** Gemini is called through Google's OpenAI-compatible endpoint
    (`https://generativelanguage.googleapis.com/v1beta/openai/`) with a JSON schema for the reply. The `departments`
@@ -111,7 +206,9 @@ Public liveness check. It returns no secrets and no data.
 6. **No automatic retries and no logging of document text.** Retrying is a user action in the UI, so the
    Backend's timeout and daily AI limit stay accurate. Logs record only counts, tokens and timings.
 
-## Tests
+<img src="https://user-images.githubusercontent.com/73097560/115834477-dbab4500-a447-11eb-908a-139a6edaec5c.gif" width="100%" alt="divider" />
+
+## 🧪 Tests
 
 ```bash
 npm test
@@ -126,7 +223,9 @@ No API key or network is needed: tests inject a fake API client or provider.
 - `rules.test.js`: "Label: value" parsing, plus added and removed items.
 - `contract.test.js`: the Agent's response is fed into the **Backend's own parser** to prove the two services agree. It is skipped if `Backend/` is not next to this folder.
 
-## Project structure
+<img src="https://user-images.githubusercontent.com/73097560/115834477-dbab4500-a447-11eb-908a-139a6edaec5c.gif" width="100%" alt="divider" />
+
+## 📂 Project structure
 
 ```text
 Agent/
@@ -151,17 +250,46 @@ Agent/
 └── tests/
 ```
 
-## Deployment
+<img src="https://user-images.githubusercontent.com/73097560/115834477-dbab4500-a447-11eb-908a-139a6edaec5c.gif" width="100%" alt="divider" />
 
-Deploy it as its own private web service, for example on Render or Railway, next to the Backend. Set the
-env vars in the host's dashboard, then point the Backend's `AGENT_URL` at it. The service holds no data,
-so it can be restarted or scaled freely. Use HTTPS between the Backend and the Agent in production, because
-`x-agent-key` is a bearer secret.
+## ☁️ Deployment
 
-## Known limitations
+Deploy it as its own **private web service** next to the Backend. It holds no data, so it can be restarted or
+scaled freely.
+
+```mermaid
+flowchart LR
+    GH["🐙 GitHub push"] --> RB["☁️ Render build<br/>root package.json → postinstall<br/>npm install --prefix Agent"]
+    RB --> SV["🤖 Agent web service<br/>npm start --prefix Agent"]
+    BE["⚙️ Backend<br/>AGENT_URL + AGENT_SECRET"] -- HTTPS --> SV
+    SV --> G["✨ Gemini"]
+```
+
+**On Render**
+
+1. New **Web Service** from this repository. Either set **Root Directory** to `Agent`, or leave it empty: the
+   repo-root [`package.json`](../package.json) installs and starts `./Agent` for you.
+2. Build `npm install` · Start `npm start`.
+3. Add the environment variables in the dashboard (**never** in git): `AGENT_SECRET`, `AI_PROVIDER=gemini`,
+   `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_REASONING_EFFORT`, `AI_CALL_TIMEOUT_MS`, `MAX_INPUT_CHARS`, `NODE_ENV=production`.
+4. On the Backend, set `AGENT_URL` to this service's `https://…onrender.com` address and the **same** `AGENT_SECRET`.
+5. Check `GET /health` → `{"status":"ok","provider":"gemini",…}`.
+
+> [!CAUTION]
+> `AGENT_SECRET` and `GEMINI_API_KEY` are bearer secrets. Never paste them into issues, chats or screenshots.
+> If one leaks, rotate it: create a new Gemini key in AI Studio, and set a new `AGENT_SECRET` on **both** the Agent and the Backend.
+> Always use HTTPS between the Backend and the Agent.
+
+<img src="https://user-images.githubusercontent.com/73097560/115834477-dbab4500-a447-11eb-908a-139a6edaec5c.gif" width="100%" alt="divider" />
+
+## ⚠️ Known limitations
 
 - Verified live with `gemini-2.5-flash` on the sample briefs: 3 correct changes, about 4 s, about 950 tokens in total.
 
 - Text only: the Backend extracts text from PDFs before calling the Agent, so scanned PDFs (images) cannot be compared.
 - The `rules` provider only understands "Label: value" briefs. Free-form prose needs `gemini`.
 - Very long documents are refused (413) rather than split into chunks.
+
+<p align="center">
+  <img src="https://capsule-render.vercel.app/api?type=waving&color=0:5f3dc4,50:4285F4,100:0b7285&height=110&section=footer" alt="footer" />
+</p>

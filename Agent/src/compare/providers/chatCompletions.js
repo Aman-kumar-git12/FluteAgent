@@ -1,5 +1,6 @@
 const OpenAI = require('openai');
 const errors = require('../../errors');
+const logger = require('../../logger');
 const { buildMessages } = require('../prompt');
 const { openAiResponseSchema } = require('../schema');
 
@@ -16,6 +17,9 @@ function createChatCompletionsProvider({
   apiKey,
   baseURL,
   model,
+  fallbackModel,
+  maxRetries = 0,
+  retryDelayMs = 800,
   temperature,
   timeoutMs,
   maxTokensParam = 'max_completion_tokens',
@@ -28,7 +32,7 @@ function createChatCompletionsProvider({
   // would push the call past the Backend's AI_TIMEOUT_MS.
   const api = client || new OpenAI({ apiKey, baseURL, timeout: timeoutMs, maxRetries: 0 });
 
-  async function compare(input) {
+  async function compare(input, { requestId = '' } = {}) {
     const request = {
       model,
       messages: buildMessages(input),
@@ -45,15 +49,64 @@ function createChatCompletionsProvider({
     };
     if (temperature !== undefined) request.temperature = temperature;
 
+    // Gemini's free tier is often briefly overloaded (HTTP 503). Temporary errors are retried with
+    // a short back-off, then the fallback model is tried - all within ONE time budget (timeoutMs),
+    // so the Agent still answers before the Backend's AI_TIMEOUT_MS.
+    const deadline = Date.now() + timeoutMs;
+    const models = [model, ...(fallbackModel && fallbackModel !== model ? [fallbackModel] : [])];
     let completion;
-    try {
-      completion = await api.chat.completions.create(request, { timeout: timeoutMs });
-    } catch (err) {
-      throw mapApiError(err, { timeoutMs, name, keyEnvName, modelEnvName });
+    let lastError;
+    let started = Date.now();
+    outer: for (const m of models) {
+      for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+        const remaining = deadline - Date.now();
+        // The first call always runs; a retry only when there is still time for a useful answer.
+        if (completion === undefined && lastError && remaining < 2000) break outer;
+        started = Date.now();
+        try {
+          completion = await api.chat.completions.create({ ...request, model: m }, { timeout: remaining });
+          if (m !== model || attempt > 0) {
+            logger.warn('ai.call.recovered', { requestId, provider: name, model: m, attempt: attempt + 1 });
+          }
+          break outer;
+        } catch (err) {
+          lastError = err;
+          const transient = isTransient(err);
+          // The vendor's own status + message (e.g. 503 "The model is overloaded") - no key, no document text.
+          logger.error('ai.call.failed', {
+            requestId,
+            provider: name,
+            model: m,
+            attempt: attempt + 1,
+            upstreamStatus: err?.status,
+            upstreamError: String(err?.error?.message || err?.message || err).slice(0, 300),
+            errorType: err?.name,
+            willRetry: transient,
+            ms: Date.now() - started,
+          });
+          if (!transient) throw mapApiError(err, { timeoutMs, name, keyEnvName, modelEnvName });
+          if (err?.status === 429) break; // quota: retrying the same model won't help; try the fallback
+          if (attempt < maxRetries) await sleep(Math.min(retryDelayMs * 2 ** attempt, Math.max(0, deadline - Date.now() - 2000)));
+        }
+      }
+    }
+    if (!completion) {
+      throw mapApiError(lastError || new OpenAI.APIConnectionTimeoutError(), { timeoutMs, name, keyEnvName, modelEnvName });
     }
 
     const choice = completion?.choices?.[0];
     const message = choice?.message;
+    logger.info('ai.call.done', {
+      requestId,
+      provider: name,
+      model: completion?.model || model,
+      finishReason: choice?.finish_reason,
+      refusal: Boolean(message?.refusal),
+      replyChars: (message?.content || '').length,
+      inputTokens: completion?.usage?.prompt_tokens,
+      outputTokens: completion?.usage?.completion_tokens,
+      ms: Date.now() - started,
+    });
     if (message?.refusal) throw errors.badOutput(`AI refused the request: ${message.refusal}`);
     if (choice?.finish_reason === 'length') {
       throw errors.badOutput('AI response was cut off (too many changes or documents too long)');
@@ -63,6 +116,12 @@ function createChatCompletionsProvider({
     try {
       parsed = JSON.parse(stripCodeFence(message?.content ?? ''));
     } catch {
+      logger.error('ai.reply.not_json', {
+        requestId,
+        provider: name,
+        replyChars: String(message?.content || '').length,
+        ...(process.env.DEBUG_AI === 'true' && { replyStart: String(message?.content || '').slice(0, 120) }),
+      });
       throw errors.badOutput('AI returned text that is not valid JSON');
     }
 
@@ -77,6 +136,16 @@ function createChatCompletionsProvider({
   }
 
   return { name, model, compare };
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Worth another try: overloaded / server errors / rate limit / network blips. Not: bad key, bad request, timeout.
+function isTransient(err) {
+  if (err instanceof OpenAI.APIConnectionTimeoutError || err?.name === 'APIConnectionTimeoutError') return false;
+  if (err instanceof OpenAI.APIUserAbortError) return false;
+  if (err instanceof OpenAI.APIConnectionError) return true;
+  return [429, 500, 502, 503, 504].includes(err?.status);
 }
 
 // Some models wrap JSON in ```json fences even in JSON mode.
@@ -109,4 +178,4 @@ function mapApiError(err, { timeoutMs, name = 'AI', keyEnvName = 'the API key', 
   return err;
 }
 
-module.exports = { createChatCompletionsProvider, mapApiError, stripCodeFence };
+module.exports = { createChatCompletionsProvider, mapApiError, stripCodeFence, isTransient };

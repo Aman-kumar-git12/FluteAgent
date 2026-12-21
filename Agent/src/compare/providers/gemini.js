@@ -17,7 +17,7 @@ function toGeminiSchema(node) {
   return out;
 }
 
-function createGeminiProvider({ apiKey, model, baseURL, temperature, timeoutMs, reasoningEffort, client } = {}) {
+function createGeminiProvider({ apiKey, model, fallbackModel, maxRetries, retryDelayMs, baseURL, temperature, timeoutMs, reasoningEffort, client } = {}) {
   return createChatCompletionsProvider({
     name: 'gemini',
     keyEnvName: 'GEMINI_API_KEY',
@@ -25,6 +25,9 @@ function createGeminiProvider({ apiKey, model, baseURL, temperature, timeoutMs, 
     apiKey,
     baseURL: baseURL || GEMINI_OPENAI_BASE_URL,
     model,
+    fallbackModel,
+    maxRetries,
+    retryDelayMs,
     temperature,
     timeoutMs,
     // Gemini 2.5 "thinking" tokens count against the output budget, so leave generous room.

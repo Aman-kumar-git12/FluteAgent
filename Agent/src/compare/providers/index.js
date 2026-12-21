@@ -17,6 +17,8 @@ function createProvider(config) {
   return createGeminiProvider({
     apiKey: config.GEMINI_API_KEY,
     model: config.GEMINI_MODEL,
+    fallbackModel: config.GEMINI_FALLBACK_MODEL,
+    maxRetries: config.AI_MAX_RETRIES,
     baseURL: config.GEMINI_BASE_URL,
     temperature: config.GEMINI_TEMPERATURE,
     reasoningEffort: config.GEMINI_REASONING_EFFORT,

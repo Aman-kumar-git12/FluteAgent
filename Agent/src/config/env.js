@@ -25,6 +25,11 @@ const schema = z
 
     GEMINI_API_KEY: z.string().optional().default(''),
     GEMINI_MODEL: z.string().min(1).default('gemini-2.5-flash'),
+    // Used when GEMINI_MODEL stays overloaded (503) or out of quota (429). Set to "none" to disable.
+    GEMINI_FALLBACK_MODEL: z.string().optional().default('gemini-flash-lite-latest')
+      .transform((v) => (!v.trim() || v.trim().toLowerCase() === 'none' ? undefined : v.trim())),
+    // Extra attempts per model for temporary errors (503 overloaded, 500, network blips).
+    AI_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
     GEMINI_BASE_URL: optionalString,
     GEMINI_TEMPERATURE: optionalNumber,
     GEMINI_REASONING_EFFORT: z
