@@ -26,13 +26,20 @@
   <a href="#-deployment">Deploy</a>
 </p>
 
+<p align="center"><b>🔗 Project repositories</b></p>
+<p align="center">
+  <a href="https://github.com/Aman-kumar-git12/FluteDev"><img src="https://img.shields.io/badge/Frontend-FluteDev-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="Frontend repo: FluteDev" /></a>
+  <a href="https://github.com/Aman-kumar-git12/FluteBackend"><img src="https://img.shields.io/badge/Backend-FluteBackend-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Backend repo: FluteBackend" /></a>
+  <a href="https://github.com/Aman-kumar-git12/FluteAgent/tree/main/Agent"><img src="https://img.shields.io/badge/Agent-FluteAgent%20(you%20are%20here)-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white" alt="Agent repo: FluteAgent" /></a>
+</p>
+
 <img src="https://user-images.githubusercontent.com/73097560/115834477-dbab4500-a447-11eb-908a-139a6edaec5c.gif" width="100%" alt="divider" />
 
 ## 📌 Overview
 
 A small Node/Express service that compares two versions of a project brief and returns a structured
 change list using **Google Gemini**. It is the **only** place that holds the Gemini API key.
-The [Backend](../Backend/README.md) calls it; the [browser](../Frontend/README.md) never does.
+The [Backend](https://github.com/Aman-kumar-git12/FluteBackend) calls it; the [browser](https://github.com/Aman-kumar-git12/FluteDev) never does.
 
 ```mermaid
 flowchart LR
