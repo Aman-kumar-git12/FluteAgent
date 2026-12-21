@@ -1,0 +1,12 @@
+{
+  "name": "project-change-desk-agent-deploy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Deploy wrapper: lets a host that builds from the repo root (e.g. Render with no Root Directory) install and start the Agent service in ./Agent.",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "postinstall": "npm install --prefix Agent --omit=dev",
+    "start": "npm start --prefix Agent",
+    "test": "npm install --prefix Agent && npm test --prefix Agent"
+  }
+}
